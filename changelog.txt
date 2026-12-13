@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.0
+Date: 2026-12-13
+  Features:
+    - Added refs to callback function parameters
+    - Added level argument to errors for more accurate error messages
+    - Added element_data example
+  Changes:
+    - Removed glib.get_main_handler() in favor of glib.main_handler
+    - Removed pin icon in favor of utility/track_button
+---------------------------------------------------------------------------------------------------
 Version: 0.2.3
 Date: 2026-10-18
   Bugfixes:

@@ -1,5 +1,5 @@
-local glib = require("__glib__/glib")
 local default_frame = require("__glib__/examples/default_frame")
+local glib = require("__glib__/glib")
 local handlers = {}
 
 script.on_init(function()

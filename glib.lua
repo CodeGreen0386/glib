@@ -18,26 +18,6 @@ local handler_names = {}
 ---@type table<string, table>
 local classes = {}
 
----@param event GuiEventData
-local function main_handler(event)
-    local element = event.element
-    if not element then return end
-    local tags = element.tags
-    local handlers = tags[mod_name]
-    if not handlers then return end
-    local handler_name = handlers[tostring(event.name)]
-    if not handler_name then return end
-    local handler = handler_funcs[handler_name]
-    if not handler then return end
-    handler(event)
-end
-
---- Returns the event handler Glib uses for all gui events, if one was overwritten or if auto registering for events was disabled.
----@return fun(event: GuiEventData)
-function glib.get_main_handler()
-    return main_handler
-end
-
 local gui_events = {
     _checked_state_changed   = defines.events.on_gui_checked_state_changed,
     _click                   = defines.events.on_gui_click,
@@ -56,13 +36,28 @@ local gui_events = {
     _value_changed           = defines.events.on_gui_value_changed,
 }
 
+---@param event GuiEventData
+local function main_handler(event)
+    local element = event.element
+    if not element then return end
+    local tags = element.tags
+    local handlers = tags[mod_name]
+    if not handlers then return end
+    local handler_name = handlers[tostring(event.name)]
+    if not handler_name then return end
+    local handler = handler_funcs[handler_name]
+    if not handler then return end
+    handler(event)
+end
+glib.main_handler = main_handler
+
 ---@type table<defines.events, fun(event: GuiEventData)>
 local events = {}
 for _, event in pairs(gui_events) do
     events[event] = main_handler
 end
 
----The events glib needs to subscribe to in order for event handling to function
+-- The events glib needs to subscribe to in order for event handling to function.
 glib.events = events
 
 if config.register_events then
@@ -76,8 +71,16 @@ if config.register_events then
     end
 end
 
+local function get_stack_level()
+    local level = 3
+    while debug.getinfo(level).source == "@__glib__/glib.lua" do
+        level = level + 1
+    end
+    return level - 1
+end
+
 local function error_def(def, message)
-    error(message .. "\n" .. serpent.block(def, {maxlevel = 3, sortkeys = false}))
+    error(message .. "\n" .. serpent.block(def, {maxlevel = 2, sortkeys = false}), get_stack_level())
 end
 
 ---@param style LuaStyle
@@ -96,7 +99,7 @@ local function substyles(style, t)
                 end
             end
         else
-            error("Style \"" .. style.name .. "\" does not contain sub-style \"" .. style_name .. "\"")
+            error("Style \"" .. style.name .. "\" does not contain sub-style \"" .. style_name .. "\"", get_stack_level())
         end
     end
 end
@@ -139,7 +142,14 @@ local function add(parent, def, refs)
             args.tags[mod_name] = handler_tags
         end
 
-        elem = parent.add(args) --[[@as LuaGuiElement]]
+        -- elem = parent.add(args) --[[@as LuaGuiElement]]
+
+        local success
+        success, elem = pcall(parent.add, args)
+        if not success then
+            error_def(def, elem)
+        end
+        ---@cast elem -string
 
         if tags then
             args.tags[mod_name] = nil
@@ -200,7 +210,7 @@ local function add(parent, def, refs)
         end
 
         if def.callback then
-            def.callback(_elem)
+            def.callback(_elem, refs)
         end
 
         return _elem, refs
@@ -231,10 +241,10 @@ function glib.register_handlers(handlers, wrapper, namespace)
             name = namespace .. name
         end
         if handler_funcs[name] then
-            error(string.format("Attempt to register handler function with duplicate name \"%s\".", name))
+            error(string.format("Attempt to register handler function with duplicate name \"%s\".", name), 2)
         end
         if handler_names[handler] then
-            error(string.format("Attempt to register duplicate handler function \"%s\" over \"%s\".", name, handler_names[handler]))
+            error(string.format("Attempt to register duplicate handler function \"%s\" over \"%s\".", name, handler_names[handler]), 2)
         end
         handler_names[handler] = name
         if wrapper then
@@ -286,7 +296,7 @@ return glib
 ---@field elem_mods? ElemMods
 ---@field style_mods? StyleMods
 ---@field children? GuiElemDef[]
----@field callback? fun(element: LuaGuiElement) called immediately after element and children are created
+---@field callback? fun(element: LuaGuiElement, refs: table<string, LuaGuiElement>) called immediately after element and children are created
 ---@field tab? GuiElemDef
 ---@field content? GuiElemDef
 ---@field _checked_state_changed? function
